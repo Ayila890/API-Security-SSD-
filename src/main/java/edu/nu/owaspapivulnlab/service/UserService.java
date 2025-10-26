@@ -68,6 +68,44 @@ public class UserService {
     }
 
     /**
+     * FIX API5-Function Level Authorization: List users with role-based access control
+     */
+    public List<UserDto> getAllUsers(String currentUsername) {
+        AppUser currentUser = userRepository.findByUsername(currentUsername).orElse(null);
+        if (currentUser != null && currentUser.isAdmin()) {
+            return userRepository.findAll().stream()
+                .map(this::convertToDto)
+                .collect(java.util.stream.Collectors.toList());
+        }
+        return List.of(); // Non-admin users can't list all users
+    }
+
+    /**
+     * FIX API5-Function Level Authorization: Search users with role-based access control
+     */
+    public List<UserDto> searchUsers(String query, String currentUsername) {
+        AppUser currentUser = userRepository.findByUsername(currentUsername).orElse(null);
+        if (currentUser != null && currentUser.isAdmin()) {
+            return userRepository.search(query).stream()
+                .map(this::convertToDto)
+                .collect(java.util.stream.Collectors.toList());
+        }
+        return List.of(); // Non-admin users can't search users
+    }
+
+    /**
+     * FIX API5-Function Level Authorization: Delete user with proper authorization
+     */
+    public boolean deleteUser(Long id, String currentUsername) {
+        AppUser currentUser = userRepository.findByUsername(currentUsername).orElse(null);
+        if (currentUser != null && currentUser.isAdmin()) {
+            userRepository.deleteById(id);
+            return true;
+        }
+        return false; // Only admins can delete users
+    }
+
+    /**
      * FIX API3-Excessive Data Exposure: Convert entity to DTO to prevent data exposure
      */
     private UserDto convertToDto(AppUser user) {

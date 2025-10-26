@@ -29,6 +29,16 @@ public class RateLimitingService {
     }
 
     /**
+     * FIX API4: Create bucket for transfer operations - 10 transfers per minute per user
+     */
+    public Bucket createTransferBucket() {
+        Bandwidth limit = Bandwidth.classic(10, Refill.intervally(10, Duration.ofMinutes(1)));
+        return Bucket4j.builder()
+            .addLimit(limit)
+            .build();
+    }
+
+    /**
      * FIX API4: Create bucket for general API operations - 100 requests per minute
      */
     public Bucket createGeneralBucket() {
@@ -47,6 +57,8 @@ public class RateLimitingService {
             switch (operationType) {
                 case "login":
                     return createLoginBucket();
+                case "transfer":
+                    return createTransferBucket();
                 default:
                     return createGeneralBucket();
             }

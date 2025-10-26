@@ -64,24 +64,44 @@ public class UserController {
         }
     }
 
-    // VULNERABILITY(API9: Improper Inventory + API8 Injection style): naive 'search' that can be abused for enumeration
+    // FIX API5-Function Level Authorization: Implement proper authorization for search functionality
     @GetMapping("/search")
-    public List<AppUser> search(@RequestParam String q) {
-        return users.search(q);
+    public ResponseEntity<?> search(@RequestParam String q, Authentication auth) {
+        if (auth == null) {
+            return ResponseEntity.status(401).body("Authentication required");
+        }
+        
+        List<UserDto> results = userService.searchUsers(q, auth.getName());
+        return ResponseEntity.ok(results);
     }
 
-    // VULNERABILITY(API3: Excessive Data Exposure) - returns all users including sensitive fields
+    // FIX API5-Function Level Authorization: Use DTOs and implement role-based access control
     @GetMapping
-    public List<AppUser> list() {
-        return users.findAll();
+    public ResponseEntity<?> list(Authentication auth) {
+        if (auth == null) {
+            return ResponseEntity.status(401).body("Authentication required");
+        }
+        
+        List<UserDto> users = userService.getAllUsers(auth.getName());
+        return ResponseEntity.ok(users);
     }
 
-    // VULNERABILITY(API5: Broken Function Level Authorization) - allows regular users to delete anyone
+    // FIX API5-Function Level Authorization: Implement proper authorization - only admins can delete users
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
-        users.deleteById(id);
-        Map<String, String> response = new HashMap<>();
-        response.put("status", "deleted");
-        return ResponseEntity.ok(response);
+    public ResponseEntity<?> delete(@PathVariable Long id, Authentication auth) {
+        if (auth == null) {
+            return ResponseEntity.status(401).body("Authentication required");
+        }
+        
+        boolean deleted = userService.deleteUser(id, auth.getName());
+        if (deleted) {
+            Map<String, String> response = new HashMap<>();
+            response.put("status", "deleted");
+            return ResponseEntity.ok(response);
+        } else {
+            Map<String, String> error = new HashMap<>();
+            error.put("error", "Access denied or user not found");
+            return ResponseEntity.status(403).body(error);
+        }
     }
 }
