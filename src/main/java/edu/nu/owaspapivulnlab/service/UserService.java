@@ -51,6 +51,23 @@ public class UserService {
     }
 
     /**
+     * FIX API6-Mass Assignment: Create user with server-side role assignment
+     */
+    public UserDto createUser(CreateUserRequest request) {
+        // FIX API6: Hash password and set default role server-side
+        AppUser user = AppUser.builder()
+            .username(request.getUsername())
+            .password(passwordEncoder.encode(request.getPassword()))
+            .email(request.getEmail())
+            .role("USER") // FIX API6: Always set default role server-side
+            .isAdmin(false) // FIX API6: Always set default admin flag server-side
+            .build();
+        
+        AppUser saved = userRepository.save(user);
+        return convertToDto(saved);
+    }
+
+    /**
      * FIX API3-Excessive Data Exposure: Convert entity to DTO to prevent data exposure
      */
     private UserDto convertToDto(AppUser user) {

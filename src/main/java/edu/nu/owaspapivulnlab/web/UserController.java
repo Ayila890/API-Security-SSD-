@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import edu.nu.owaspapivulnlab.dto.CreateUserRequest;
 import edu.nu.owaspapivulnlab.dto.UserDto;
 import edu.nu.owaspapivulnlab.model.AppUser;
 import edu.nu.owaspapivulnlab.repo.AppUserRepository;
@@ -43,10 +44,24 @@ public class UserController {
         }
     }
 
-    // VULNERABILITY(API6: Mass Assignment) - binds role/isAdmin from client
+    // FIX API6-Mass Assignment: Use DTO to prevent mass assignment of role/isAdmin fields
     @PostMapping
-    public AppUser create(@Valid @RequestBody AppUser body) {
-        return users.save(body);
+    public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest body) {
+        try {
+            // Check if username already exists
+            if (users.findByUsername(body.getUsername()).isPresent()) {
+                Map<String, String> error = new HashMap<>();
+                error.put("error", "Username already exists");
+                return ResponseEntity.status(409).body(error);
+            }
+            
+            UserDto user = userService.createUser(body);
+            return ResponseEntity.ok(user);
+        } catch (Exception e) {
+            Map<String, String> error = new HashMap<>();
+            error.put("error", "User creation failed");
+            return ResponseEntity.status(400).body(error);
+        }
     }
 
     // VULNERABILITY(API9: Improper Inventory + API8 Injection style): naive 'search' that can be abused for enumeration
