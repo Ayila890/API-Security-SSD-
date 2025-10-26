@@ -34,17 +34,19 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    // VULNERABILITY(API7 Security Misconfiguration): overly permissive CORS/CSRF and antMatchers order
+    // FIX API7-Security Misconfiguration: Tightened security configuration
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable()); // APIs typically stateless; but add CSRF for state-changing in real apps
+        http.csrf(csrf -> csrf.disable()); // APIs typically stateless
         http.sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
         http.authorizeHttpRequests(reg -> reg
-                .requestMatchers("/api/auth/**", "/h2-console/**").permitAll()
-                // VULNERABILITY: broad permitAll on GET allows data scraping (API1/2 depending on context)
-                .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
+                // Only allow authentication endpoints and H2 console (dev only) without auth
+                .requestMatchers("/api/auth/login", "/h2-console/**").permitAll()
+                // FIX API7: Removed overly permissive permitAll on GET /api/** - now requires authentication
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // All other API endpoints require authentication
+                .requestMatchers("/api/**").authenticated()
                 .anyRequest().authenticated()
         );
 
