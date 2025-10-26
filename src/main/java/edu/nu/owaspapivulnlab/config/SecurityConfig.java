@@ -56,7 +56,7 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // Minimal JWT filter (VULNERABILITY: weak validation - no audience, issuer checks; long TTL)
+    // FIX API8-Security Misconfiguration: Enhanced JWT filter with better validation
     static class JwtFilter extends OncePerRequestFilter {
         private final String secret;
         JwtFilter(String secret) { this.secret = secret; }
@@ -68,15 +68,27 @@ public class SecurityConfig {
             if (auth != null && auth.startsWith("Bearer ")) {
                 String token = auth.substring(7);
                 try {
-                    Claims c = Jwts.parserBuilder().setSigningKey(secret.getBytes()).build()
+                    Claims c = Jwts.parserBuilder()
+                            .setSigningKey(secret.getBytes())
+                            // FIX API8: Add issuer and audience validation
+                            .requireIssuer("owasp-api-lab")
+                            .requireAudience("api-users")
+                            .build()
                             .parseClaimsJws(token).getBody();
+                    
                     String user = c.getSubject();
                     String role = (String) c.get("role");
-                    UsernamePasswordAuthenticationToken authn = new UsernamePasswordAuthenticationToken(user, null,
-                            role != null ? Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + role)) : Collections.emptyList());
-                    SecurityContextHolder.getContext().setAuthentication(authn);
+                    
+                    // FIX API8: Validate that required claims exist
+                    if (user != null && role != null) {
+                        UsernamePasswordAuthenticationToken authn = new UsernamePasswordAuthenticationToken(
+                            user, null, Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + role)));
+                        SecurityContextHolder.getContext().setAuthentication(authn);
+                    }
                 } catch (JwtException e) {
-                    // VULNERABILITY: swallow errors; continue as anonymous (API7)
+                    // FIX API8: Clear security context on invalid token, log security event
+                    SecurityContextHolder.clearContext();
+                    System.out.println("Invalid JWT token: " + e.getMessage());
                 }
             }
             chain.doFilter(request, response);
