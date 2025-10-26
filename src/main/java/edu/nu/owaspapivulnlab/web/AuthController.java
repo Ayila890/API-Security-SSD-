@@ -1,11 +1,14 @@
 package edu.nu.owaspapivulnlab.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import edu.nu.owaspapivulnlab.model.AppUser;
 import edu.nu.owaspapivulnlab.repo.AppUserRepository;
 import edu.nu.owaspapivulnlab.service.JwtService;
+import edu.nu.owaspapivulnlab.service.RateLimitingService;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -15,10 +18,17 @@ import java.util.Map;
 public class AuthController {
     private final AppUserRepository users;
     private final JwtService jwt;
+    // FIX API2-Broken Authentication: Add password encoder for secure password verification
+    private final PasswordEncoder passwordEncoder;
+    // FIX API4-Unrestricted Resource Consumption: Add rate limiting service
+    private final RateLimitingService rateLimitingService;
 
-    public AuthController(AppUserRepository users, JwtService jwt) {
+    public AuthController(AppUserRepository users, JwtService jwt, PasswordEncoder passwordEncoder, 
+                         RateLimitingService rateLimitingService) {
         this.users = users;
         this.jwt = jwt;
+        this.passwordEncoder = passwordEncoder;
+        this.rateLimitingService = rateLimitingService;
     }
 
     public static class LoginReq {
@@ -55,10 +65,18 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginReq req) {
-        // VULNERABILITY(API2: Broken Authentication): plaintext password check, no lockout/rate limit/MFA
+    public ResponseEntity<?> login(@RequestBody LoginReq req, HttpServletRequest request) {
+        // FIX API4-Unrestricted Resource Consumption: Implement rate limiting for login attempts
+        String clientIP = getClientIP(request);
+        if (!rateLimitingService.isAllowed(clientIP, "login")) {
+            Map<String, String> error = new HashMap<>();
+            error.put("error", "Rate limit exceeded. Please try again later.");
+            return ResponseEntity.status(429).body(error);
+        }
+
+        // FIX API2-Broken Authentication: Use BCrypt for secure password verification
         AppUser user = users.findByUsername(req.username()).orElse(null);
-        if (user != null && user.getPassword().equals(req.password())) {
+        if (user != null && passwordEncoder.matches(req.password(), user.getPassword())) {
             Map<String, Object> claims = new HashMap<>();
             claims.put("role", user.getRole());
             claims.put("isAdmin", user.isAdmin()); // VULN: trusts client-side role later
@@ -68,5 +86,14 @@ public class AuthController {
         Map<String, String> error = new HashMap<>();
         error.put("error", "invalid credentials");
         return ResponseEntity.status(401).body(error);
+    }
+
+    // FIX API4: Helper method to get client IP for rate limiting
+    private String getClientIP(HttpServletRequest request) {
+        String xfHeader = request.getHeader("X-Forwarded-For");
+        if (xfHeader == null) {
+            return request.getRemoteAddr();
+        }
+        return xfHeader.split(",")[0];
     }
 }
