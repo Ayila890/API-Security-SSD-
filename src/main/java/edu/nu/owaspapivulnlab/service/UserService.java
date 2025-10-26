@@ -1,0 +1,63 @@
+package edu.nu.owaspapivulnlab.service;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import edu.nu.owaspapivulnlab.dto.UserDto;
+import edu.nu.owaspapivulnlab.model.AppUser;
+import edu.nu.owaspapivulnlab.repo.AppUserRepository;
+
+import java.util.Optional;
+
+/**
+ * FIX API1-BOLA: Service layer to handle user operations with proper ownership controls
+ * Implements authorization checks to ensure users can only access their own data
+ */
+@Service
+public class UserService {
+    private final AppUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(AppUserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * FIX API2-Broken Authentication: Authenticate user with BCrypt password verification
+     */
+    public Optional<AppUser> authenticateUser(String username, String password) {
+        Optional<AppUser> user = userRepository.findByUsername(username);
+        if (user.isPresent() && passwordEncoder.matches(password, user.get().getPassword())) {
+            return user;
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * FIX API1-BOLA: Get user by ID with ownership check
+     * Users can only access their own data or admins can access any user data
+     */
+    public Optional<UserDto> getUserById(Long id, String currentUsername) {
+        Optional<AppUser> user = userRepository.findById(id);
+        if (user.isPresent()) {
+            // FIX API1-BOLA: Only allow users to access their own data or admins to access any
+            AppUser currentUser = userRepository.findByUsername(currentUsername).orElse(null);
+            if (currentUser != null && 
+                (user.get().getUsername().equals(currentUsername) || currentUser.isAdmin())) {
+                return Optional.of(convertToDto(user.get()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * FIX API3-Excessive Data Exposure: Convert entity to DTO to prevent data exposure
+     */
+    private UserDto convertToDto(AppUser user) {
+        return UserDto.builder()
+            .id(user.getId())
+            .username(user.getUsername())
+            .email(user.getEmail())
+            .build();
+    }
+}
